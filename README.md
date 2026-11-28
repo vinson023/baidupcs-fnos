@@ -1,9 +1,9 @@
 # 百度网盘 BaiduPCS for 飞牛 fnOS
 
-把 [BaiduPCS-Rust](https://github.com/komorebiCarry/BaiduPCS-Rust) 打包成飞牛 fnOS 的原生应用包（`.fpk`）。
+把 [BaiduPCS-Rust](https://github.com/komorebiCarry/BaiduPCS-Rust) `v2.4.2` 打包成飞牛 fnOS 的原生应用包（`.fpk`）。
 **纯 Native，不用 Docker**：单个 Rust 二进制 + 内嵌 Web UI，装完点桌面图标就能用。
 
-- 内置 BaiduPCS-Rust `2.4.1`（Rust + Vue 3，axum 后端，前端整包内嵌）
+- 内置 BaiduPCS-Rust `2.4.2`（Rust + Vue 3，axum 后端，前端整包内嵌）
 - 二进制只依赖 `libc / libm / libgcc_s`，不需要 Node / Python / Java 运行时
 - 支持多账号、多线程并发下载、断点续传、文件夹与批量下载、上传与秒传、转存、分享同步、离线下载、自动备份、客户端侧加密
 - **同一端口同时支持 http 与 https**：内网 http 桌面、外网 https 桌面都能打开（复用飞牛已有证书）
@@ -69,7 +69,7 @@ bash build.sh --install    # 构建并安装到本机应用中心（仅飞牛上
 ```
 
 脚本会：克隆上游指定 tag → 构建前端 → 在 `rust:1.87-slim` 容器里编译后端 → 组装应用目录 → `fnpack build`。
-上游版本通过 `UPSTREAM_REF=v2.4.1 bash build.sh` 指定。
+上游版本通过 `UPSTREAM_REF=v2.4.2 bash build.sh` 指定。
 
 仓库结构：
 

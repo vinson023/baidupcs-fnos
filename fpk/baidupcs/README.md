@@ -1,6 +1,6 @@
 # BaiduPCS-Rust for fnOS (FPK)
 
-把 [BaiduPCS-Rust](https://github.com/komorebiCarry/BaiduPCS-Rust) 2.4.1 封装为飞牛 fnOS 原生应用包。
+把 [BaiduPCS-Rust](https://github.com/komorebiCarry/BaiduPCS-Rust) 2.4.2 封装为飞牛 fnOS 原生应用包。
 
 - 上游项目 / 原作者：komorebiCarry（Apache-2.0）
 - fnOS 封装、打包与维护：vinson023

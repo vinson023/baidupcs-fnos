@@ -15,7 +15,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 UPSTREAM_REPO="https://github.com/komorebiCarry/BaiduPCS-Rust.git"
-UPSTREAM_REF="${UPSTREAM_REF:-v2.4.1}"          # 固定上游版本，保证可复现
+UPSTREAM_REF="${UPSTREAM_REF:-v2.4.2}"          # 固定上游版本，保证可复现
 SRC="${ROOT}/.build/upstream"
 PKG="${ROOT}/fpk/baidupcs"
 OUT="${ROOT}/build"
