@@ -2,7 +2,7 @@
 # BaiduPCS-Rust -> 飞牛 fnOS FPK 构建脚本
 #
 # 在任意可运行 Docker 的 x86_64 Linux 上执行（开发机或飞牛设备本身都可以）。
-# 需要：docker、fnpack（可选 node/npm，没有则用容器构建前端）
+# 需要：docker、fnpack、python3（可选 node/npm，没有则用容器构建前端）
 #
 # 用法：
 #   bash build.sh              # 构建 fpk
@@ -15,38 +15,46 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 UPSTREAM_REPO="https://github.com/komorebiCarry/BaiduPCS-Rust.git"
-UPSTREAM_REF="${UPSTREAM_REF:-v2.4.2}"          # 固定上游版本，保证可复现
-SRC="${ROOT}/.build/upstream"
 PKG="${ROOT}/fpk/baidupcs"
 OUT="${ROOT}/build"
 APPNAME="$(sed -n 's/^appname *= *//p' "${PKG}/manifest" | tr -d ' \r')"
 VERSION="$(sed -n 's/^version *= *//p' "${PKG}/manifest" | tr -d ' \r')"
 
+UPSTREAM_REF="${UPSTREAM_REF:-v${VERSION}}"
+SRC="${ROOT}/.build/upstream-${UPSTREAM_REF}"
+
 mkdir -p "${ROOT}/.build" "${OUT}"
 
 echo "==> 1/5 准备上游源码 (${UPSTREAM_REF})"
-if [ ! -d "${SRC}/backend" ]; then
-    rm -rf "${SRC}"
+if [ ! -d "${SRC}/.git" ]; then
     git clone --depth 1 --branch "${UPSTREAM_REF}" "${UPSTREAM_REPO}" "${SRC}"
 fi
-
-echo "==> 2/5 给上游打补丁（登录客户端超时）"
-if ! command -v python3 >/dev/null 2>&1; then
-    echo "需要 python3 来应用补丁" >&2
+if [ "$(git -C "${SRC}" rev-parse HEAD)" != "$(git -C "${SRC}" rev-parse "refs/tags/${UPSTREAM_REF}^{commit}")" ] ||
+   ! git -C "${SRC}" diff --quiet HEAD --; then
+    echo "缓存源码与 ${UPSTREAM_REF} 不一致，请移走 ${SRC} 后重试" >&2
     exit 1
 fi
-python3 "${ROOT}/tools/patch_upstream.py" "${SRC}"
 
-echo "==> 2/5 构建前端"
+echo "==> 2/5 构建统一网关和前端"
+FRONTEND="$(mktemp -d "$ROOT/.build/frontend.XXXXXX")"
+trap 'rm -rf "$FRONTEND"' EXIT
+git -C "$SRC" archive HEAD:frontend | tar -x -C "$FRONTEND"
+python3 "$ROOT/tools/patch_upstream.py" "$FRONTEND"
+mkdir -p "$PKG/app/bin"
+docker run --rm -v "$ROOT/gateway:/src:ro" -w /src -e CGO_ENABLED=0 golang:1.26-alpine \
+    sh -ec 'go test main.go main_test.go >&2 && go build -trimpath -ldflags="-s -w" -o /tmp/gateway main.go && cat /tmp/gateway' \
+    > "$PKG/app/bin/baidupcs-gateway"
+chmod 755 "$PKG/app/bin/baidupcs-gateway"
+
 if command -v npm >/dev/null 2>&1 && command -v node >/dev/null 2>&1; then
-    ( cd "${SRC}/frontend" && npm ci --no-audit --no-fund && npm run build )
+    ( cd "${FRONTEND}" && npm ci --no-audit --no-fund && npm run build )
 else
-    docker run --rm -v "${SRC}/frontend:/app" -w /app node:22-alpine \
+    docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "${FRONTEND}:/app" -w /app node:22-alpine \
         sh -c "npm ci --no-audit --no-fund && npm run build"
 fi
 rm -rf "${PKG}/app/bin/frontend"
 mkdir -p "${PKG}/app/bin/frontend"
-cp -r "${SRC}/frontend/dist" "${PKG}/app/bin/frontend/dist"
+cp -r "${FRONTEND}/dist" "${PKG}/app/bin/frontend/dist"
 # 上游 index.html 引用了不存在的 /vite.svg，补一个与桌面图标同源的 favicon
 cp "${ROOT}/assets/vite.svg" "${PKG}/app/bin/frontend/dist/vite.svg"
 
@@ -76,7 +84,7 @@ cp "${ROOT}/assets/icon/icon_64.png"  "${PKG}/app/ui/images/icon_64.png"
 cp "${ROOT}/assets/icon/icon_128.png" "${PKG}/app/ui/images/icon_128.png"
 cp "${ROOT}/assets/icon/icon_256.png" "${PKG}/app/ui/images/icon_256.png"
 cp "${ROOT}/assets/icon/ICON.PNG"     "${PKG}/ICON.PNG"
-cp "${ROOT}/assets/icon/ICON_256.PNG" "${PKG}/ICON_256.PNG"
+cp "${ROOT}/assets/icon/icon_256.png" "${PKG}/ICON_256.PNG"
 cp "${ROOT}/LICENSE" "${PKG}/LICENSE"
 chmod +x "${PKG}"/cmd/* "${PKG}/app/bin/baidu-netdisk-rust"
 
@@ -95,5 +103,5 @@ if [ "${1:-}" = "--install" ]; then
     appcenter-cli start "${APPNAME}" || true   # 可能打印 10500，请用 status 复核
     sleep 5
     appcenter-cli status "${APPNAME}"
-    curl -s -o /dev/null -w 'http %{http_code}\n' http://127.0.0.1:18888/ || true
+    curl --unix-socket /var/apps/baidupcs/target/app.sock -H "X-Trim-Isadmin: true" -H "X-Trim-Userid: 0" http://localhost/app/baidupcs/health
 fi
